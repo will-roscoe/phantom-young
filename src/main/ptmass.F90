@@ -1181,7 +1181,7 @@ subroutine ptmass_create(nptmass,npart,itest,xyzh,pxyzu,fxyzu,fext,divcurlv,pote
     if (ForceCreation) then
        write(iprint,"(/,1x,a,2(Es18.6,a))") 'ptmass_create: WARNING! rhomax = ',rhomax*unit_density,' > ', &
                                              f_crit_override*rho_crit_cgs,' = f_crit_override*rho_crit  (cgs units)'
-       write(iprint,"(/,1x,a)")             'ptmass_create: WARNING! Forcing sink formation despite tests not passing!'
+       write(iprint,"(/,1x,a)")             'ptmass_create: tests not yet run; a failed test may be overridden at this density'
     endif
     xi = xyzh(1,itest)
     yi = xyzh(2,itest)
