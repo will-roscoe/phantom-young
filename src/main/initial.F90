@@ -810,13 +810,21 @@ end subroutine get_energies_and_init_ev_files
 subroutine init_conservation_checks()
  use dim,            only:use_dust
  use io,             only:id,master,iprint,iverbose,warning
- use checkconserved, only:get_conserv,etot_in,angtot_in,totmom_in,mdust_in,mtot_in
+ use checkconserved, only:get_conserv,etot_in,angtot_in,totmom_in,mdust_in,mtot_in,remeasure_if_mass_grew
  use energies,       only:etot,angtot,totmom,mdust,mtot
  use fileutils,      only:make_tags_unique
  use part,           only:ndusttypes
  real :: tolu,toll
  character(len=7)  :: dust_label(ndusttypes)
  integer :: i
+ logical :: remeasured
+
+ !  a reference read from the dump is stale if mass has been added since it was set (mass loading)
+ call remeasure_if_mass_grew(mtot,remeasured)
+ if (remeasured .and. id==master .and. iverbose >= 1) then
+    write(iprint,'(1x,a,es13.6,a,es13.6,a)') 'Total mass grew from ',mtot_in,' to ',mtot, &
+          ' since the conservation reference in the dump was set (mass loading): measuring it again'
+ endif
 
  !  set initial values for continual verification of conservation laws
  !  get_conserve=0.5: update centre of mass only; get_conserve=1: update all; get_conserve=-1: update none
