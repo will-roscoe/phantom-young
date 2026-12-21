@@ -20,9 +20,13 @@ module checkconserved
  use dim, only:maxdusttypes,use_apr
  implicit none
  real, public :: get_conserv = 1.0 ! to track when we have initial values for conservation laws
- real, public :: etot_in,angtot_in,totmom_in,mdust_in(maxdusttypes),mtot_in
+ real, public :: etot_in,angtot_in,totmom_in,mdust_in(maxdusttypes)
+ real, public :: mtot_in = 0.
 
- public :: init_conservation_checks, check_conservation_errors
+ public :: init_conservation_checks, check_conservation_errors, remeasure_if_mass_grew
+
+ ! relative rise in the total mass that counts as mass added, not round-off in the sum
+ real, parameter :: tol_mass_growth = 1.e-8
 
  logical :: should_conserve_energy,should_conserve_momentum,should_conserve_angmom
  logical :: should_conserve_dustmass,should_conserve_aprmass
@@ -92,6 +96,29 @@ subroutine init_conservation_checks()
  should_conserve_aprmass = (iexternalforce==0 .and. use_apr .and. .not.inject_parts)
 
 end subroutine init_conservation_checks
+
+!----------------------------------------------------------------
+!+
+!  On restart, set get_conserv = 1 when the total mass has grown
+!  since the conservation reference in the dump header was set, so
+!  that the reference is measured again from the current state.
+!  Only mass loading or particle injection raise the total mass;
+!  the stored energy and momenta then describe the system before
+!  that mass was added (e.g. a run continued with loading off from
+!  a dump written while loading). Accretion and rkill never raise
+!  it, so those runs keep their original reference. Does nothing on
+!  a fresh start (get_conserv > 0) or when the header gave no
+!  reference mass (mtot_in <= 0).
+!+
+!----------------------------------------------------------------
+subroutine remeasure_if_mass_grew(mtot,remeasure)
+ real,    intent(in)  :: mtot
+ logical, intent(out) :: remeasure
+
+ remeasure = (get_conserv < 0. .and. mtot_in > 0. .and. mtot > mtot_in*(1. + tol_mass_growth))
+ if (remeasure) get_conserv = 1.
+
+end subroutine remeasure_if_mass_grew
 
 !----------------------------------------------------------------
 !+

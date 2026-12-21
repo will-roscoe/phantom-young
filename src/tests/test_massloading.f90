@@ -8,7 +8,8 @@ module testmassloading
 !
 ! Unit tests for the mass_loading module (evolve_massloading.f90).
 !
-! :Dependencies: dump_utils, infile_utils, io, mass_loading, part, testutils
+! :Dependencies: checkconserved, dump_utils, infile_utils, io, mass_loading, part,
+!   testutils
 ! :Owner: will-roscoe
 !
  use mass_loading, only: iload_factor, iload, iload_dt, iload_total, t_last, &
@@ -59,6 +60,7 @@ subroutine test_massloading(ntests, npass)
  call test_restart_changes(ntests, npass)
  call test_restart_legacy_changes(ntests, npass)
  call test_headeropts_segment_io(ntests, npass)
+ call test_conservation_reference(ntests, npass)
 
  ! leave loading off: later suites call check_setup, which read this module's state
  call reset_massloading()
@@ -1564,5 +1566,65 @@ subroutine clear_live_gas()
  npart = 0
  xyzh(4,1:n0_r) = 0.
 end subroutine clear_live_gas
+
+!-----------------------------------------------------------------------
+! test_conservation_reference
+!   On restart, the conservation reference in the dump header (mtot_in,
+!   angtot_in, ...) is measured again when the total mass has grown since
+!   it was set: loading has changed the system, so a run continued with
+!   loading off would otherwise compare against the state before loading.
+!   Mass that falls (accretion onto sinks, rkill) keeps the reference.
+!-----------------------------------------------------------------------
+subroutine test_conservation_reference(ntests, npass)
+ use checkconserved, only: get_conserv, mtot_in, remeasure_if_mass_grew
+ use io,             only: id, master
+ use testutils,      only: checkval, update_test_scores
+ integer, intent(inout) :: ntests, npass
+ integer :: nfailed(9)
+ real    :: get_conserv_save, mtot_in_save
+ logical :: remeasure
+
+ if (id == master) write(*,"(a)") '  --> conservation reference after loading'
+ nfailed(:) = 0
+ get_conserv_save = get_conserv
+ mtot_in_save     = mtot_in
+
+ ! header reference from before loading; loading has added 30 per cent
+ get_conserv = -1.;  mtot_in = 1.0
+ call remeasure_if_mass_grew(1.3, remeasure)
+ call checkval(remeasure, .true., nfailed(1), 'mass grew since the reference: re-measure')
+ call checkval(get_conserv, 1., 0., nfailed(2), 'mass grew: get_conserv set so the reference is taken again')
+
+ ! same mass: an ordinary restart keeps the run's original reference
+ get_conserv = -1.;  mtot_in = 1.0
+ call remeasure_if_mass_grew(1.0, remeasure)
+ call checkval(remeasure, .false., nfailed(3), 'same mass: keep the reference')
+ call checkval(get_conserv, -1., 0., nfailed(4), 'same mass: get_conserv untouched')
+
+ ! mass fell (rkill or a merger outside the box): still the same system's reference
+ get_conserv = -1.;  mtot_in = 1.0
+ call remeasure_if_mass_grew(0.9, remeasure)
+ call checkval(remeasure, .false., nfailed(5), 'mass fell: keep the reference')
+ call checkval(get_conserv, -1., 0., nfailed(6), 'mass fell: get_conserv untouched')
+
+ ! round-off in the mass sum is not growth
+ get_conserv = -1.;  mtot_in = 1.0
+ call remeasure_if_mass_grew(1.0 + 1.e-12, remeasure)
+ call checkval(remeasure, .false., nfailed(7), 'round-off only: keep the reference')
+
+ ! no reference in the header (mtot_in unset): nothing to compare against
+ get_conserv = -1.;  mtot_in = 0.
+ call remeasure_if_mass_grew(1.3, remeasure)
+ call checkval(remeasure, .false., nfailed(8), 'no header reference: leave the header logic alone')
+
+ ! fresh start: the reference is being measured anyway
+ get_conserv = 1.;  mtot_in = 1.0
+ call remeasure_if_mass_grew(1.3, remeasure)
+ call checkval(remeasure, .false., nfailed(9), 'fresh start: nothing to re-measure')
+
+ get_conserv = get_conserv_save
+ mtot_in     = mtot_in_save
+ call update_test_scores(ntests, nfailed, npass)
+end subroutine test_conservation_reference
 
 end module testmassloading
